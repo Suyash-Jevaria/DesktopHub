@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en" data-theme="glass">
+<head>
+<meta charset="utf-8">
+<title>DesktopHub</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="hub.css">
+</head>
+<body>
+<canvas id="globe"></canvas>
+
+<!-- full-screen theme effects (only the active theme's are visible) -->
+<div class="fx fx-vignette"></div>
+<div class="fx fx-plume"></div>
+
+<!-- ================= TOP BAR ================= -->
+<header class="topbar">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1.4"/><ellipse cx="16" cy="16" rx="15.5" ry="5" fill="none" stroke="currentColor" stroke-width="1.1" transform="rotate(-24 16 16)"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>
+    <div class="tb-clock"><b id="hm">00:00</b><span id="date">—</span></div>
+  </div>
+
+  <button class="searchbar" id="openPalette">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <span>Search apps, sites, folders, events</span>
+    <kbd>CTRL</kbd><kbd>SPACE</kbd>
+  </button>
+
+  <button class="tele" id="sysBtn" title="System temperatures">
+    <div><span>CPU</span><b><i id="tCpu">—</i><i class="tt" id="tCpuT"></i></b></div>
+    <div><span>MEM</span><b id="tMem">—</b></div>
+    <span class="tele-gpus" id="tGpus"></span>
+    <span class="rec-dot" id="recDot" title="Recording temperatures" hidden>● REC</span>
+  </button>
+  <div class="tools">
+    <button class="tool wide" id="filesBtn" title="Files (Ctrl+E)"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H10l2 2h7.5A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/></svg><span>Files</span></button>
+    <button class="tool wide gem-btn" id="gemBtn" title="Gemini (Ctrl+G)"><b>✦</b><span>Gemini</span></button>
+    <button class="tool" id="editBtn" title="Edit layout"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>
+    <button class="tool wide" id="themeBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg><span id="themeName">Theme</span></button>
+  </div>
+</header>
+
+<!-- edit-mode toolbar -->
+<div class="editbar" id="editbar">
+  <span class="eb-t">EDIT LAYOUT</span><span class="eb-h">Drag a panel to move it · drag its corner to resize</span>
+  <span class="eb-sel" id="ebLayouts"></span>
+  <button id="editReset">Reset</button><button class="pri" id="editDone">Done</button>
+</div>
+
+<!-- ================= WIDGETS (sizes follow priority: calendar + next up, then Chrome, then apps + weather, then folders) ================= -->
+<main class="desk" id="desk">
+
+  <!-- NEXT UP -->
+  <section class="panel prime" data-w="next" style="grid-area: 1 / 1 / span 7 / span 3">
+    <header class="p-head"><span class="p-title">Next up</span><span class="p-meta" id="nMeta">CALENDAR</span><button class="p-col" title="Collapse"></button></header>
+    <div class="p-sum" id="sumNext"></div>
+    <div class="p-body next">
+      <div class="n-cur" id="nCur" data-kind="event">
+        <div class="n-when"><b id="nIn">—</b><span id="nAt"></span></div>
+        <div class="n-title" id="nTitle">—</div>
+        <div class="n-where" id="nWhere"></div>
+        <div class="n-bar"><i id="nBar"></i></div>
+      </div>
+      <div class="n-later">LATER</div>
+      <ul class="n-list" id="nList"></ul>
+    </div>
+  </section>
+
+  <!-- WEATHER -->
+  <section class="panel" data-w="weather" style="grid-area: 8 / 1 / span 4 / span 3">
+    <header class="p-head"><span class="p-title">Weather</span><button class="p-meta linkish" id="wxMeta">SET LOCATION</button><button class="p-col"></button></header>
+    <div class="p-sum" id="sumWx">—</div>
+    <div class="p-body wx">
+      <div class="wx-now" id="wxNow"><span class="wx-ic" id="wxIcon"></span><span class="wx-t" id="wxT" title="Click to switch °F / °C">—</span><div><div class="wx-c" id="wxC">—</div><div class="wx-s" id="wxS"></div></div></div>
+      <div class="wx-days" id="wxDays"></div>
+      <form class="wx-setup" id="wxSetup"><input id="wxCity" placeholder="Your city (e.g. San Jose)" autocomplete="off"><button>FIND</button></form>
+      <div class="wx-sugg" id="wxSugg"></div>
+    </div>
+  </section>
+
+  <!-- CALENDAR -->
+  <section class="panel" data-w="calendar" style="grid-area: 1 / 4 / span 7 / span 6">
+    <header class="p-head"><span class="p-title">This week</span><button class="p-meta linkish" id="calAdd">+ EVENT</button><button class="p-col"></button></header>
+    <div class="p-sum" id="sumCal"></div>
+    <div class="p-body cal">
+      <div class="cal-bar" id="calBar"></div>
+      <div class="week" id="week"></div>
+    </div>
+  </section>
+
+  <!-- BERKELEY DINING: today's Cal Dining menus -->
+  <section class="panel" data-w="dining" style="grid-area: 8 / 4 / span 4 / span 6">
+    <header class="p-head"><span class="p-title">Dining</span><button class="p-meta linkish" id="dnFull">FULL MENU ↗</button><button class="p-col"></button></header>
+    <div class="p-sum" id="sumDining">—</div>
+    <div class="p-body dn">
+      <div class="dn-bar" id="dnBar"></div>
+      <div class="dn-list" id="dnList"><span class="faint">Loading today's menus…</span></div>
+    </div>
+  </section>
+
+  <!-- CHROME -->
+  <section class="panel" data-w="chrome" style="grid-area: 1 / 10 / span 5 / span 3">
+    <header class="p-head"><span class="p-title">Chrome</span><button class="p-meta linkish" id="siteAdd">+ SITE</button><button class="p-col"></button></header>
+    <div class="p-sum" id="sumChrome"></div>
+    <div class="p-body">
+      <form class="site-form" id="siteForm" autocomplete="off">
+        <div class="row"><input id="siteUrl" placeholder="Website, e.g. notion.so or canvas.berkeley.edu"></div>
+        <div class="row"><input id="siteName" placeholder="Name (optional)"><select id="siteProf" title="Opens in this profile"></select></div>
+        <div class="row" style="justify-content:flex-end"><button type="button" id="siteCancel">Cancel</button><button class="pri">Add site</button></div>
+      </form>
+      <div class="profiles" id="profiles"></div>
+      <div class="tiles" id="sites"></div>
+    </div>
+  </section>
+
+  <!-- APPS -->
+  <section class="panel" data-w="apps" style="grid-area: 6 / 10 / span 3 / span 3">
+    <header class="p-head"><span class="p-title">Apps</span><span class="p-meta">DRAG TO ARRANGE</span><button class="p-col"></button></header>
+    <div class="p-sum" id="sumApps"></div>
+    <div class="p-body"><div class="tiles" id="apps"></div></div>
+  </section>
+
+  <!-- NOTES (with per-note reminders) -->
+  <section class="panel" data-w="notes" style="grid-area: 9 / 10 / span 3 / span 3">
+    <header class="p-head"><span class="p-title">Notes</span><button class="p-meta linkish" id="noteNew">+ NOTE</button><button class="p-col"></button></header>
+    <div class="p-sum" id="sumNotes"></div>
+    <div class="p-body notes">
+      <div class="note-tabs" id="noteTabs"></div>
+      <textarea id="noteText" placeholder="Write anything… (saved automatically)" spellcheck="true"></textarea>
+      <div class="note-bar">
+        <button id="noteRemind" title="Set a reminder for this note">⏰ <span id="noteWhen">Remind me</span></button>
+        <button id="noteDel" title="Delete this note">Delete</button>
+      </div>
+      <div class="remind-pop" id="remindPop">
+        <div class="rp-h">REMIND ME</div>
+        <div class="rp-quick">
+          <button data-rq="10m">In 10 min</button><button data-rq="1h">In 1 hour</button>
+          <button data-rq="tonight">Tonight 8p</button><button data-rq="tomorrow">Tomorrow 9a</button>
+        </div>
+        <div class="rp-custom"><input type="datetime-local" id="rpWhen"><button class="pri" id="rpSet">Set</button></div>
+        <div class="rp-foot"><button id="rpClear">Remove reminder</button><button id="rpClose">Close</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ================= FILES PAGE (full screen) ================= -->
+<section class="files-page" id="filesPage">
+  <aside class="fp-side">
+    <div class="fp-h">PINNED <button id="fpAddPin" title="Pin a folder">+</button></div>
+    <div id="fpPinned"></div>
+    <div class="fp-h">THIS PC</div>
+    <div id="fpPlaces"></div>
+  </aside>
+  <div class="fp-main">
+    <div class="fp-top">
+      <button class="fp-b" id="fpBack" title="Back">‹</button>
+      <button class="fp-b" id="fpUp" title="Up one folder">↑</button>
+      <div class="fp-crumbs" id="fpCrumbs"></div>
+      <input id="fpSearch" placeholder="Filter this folder…" autocomplete="off">
+      <select id="fpSort" title="Sort"><option value="date">Newest first</option><option value="name">Name</option><option value="size">Size</option><option value="type">Type</option></select>
+      <button class="fp-b" id="fpView" title="Grid / list">▦</button>
+      <button class="fp-b wide" id="fpPin" title="Pin this folder">☆ Pin</button>
+      <button class="fp-b wide" id="fpExplorer" title="Open this folder in File Explorer">Open in Explorer</button>
+      <button class="fp-b" id="fpClose" title="Close (Esc)">✕</button>
+    </div>
+    <div class="fp-list" id="fpList"></div>
+    <div class="fp-foot" id="fpFoot"></div>
+  </div>
+</section>
+
+<!-- ================= REMINDER ALARM ================= -->
+<!-- system temperatures: every CPU / GPU / drive / RAM / board sensor, plus alert limits -->
+<section class="sys-pop" id="sysPop">
+  <div class="sp-head">
+    <b>SYSTEM</b><span id="spState"></span>
+    <button class="sp-x" id="spClose" title="Close">✕</button>
+  </div>
+  <div class="sp-list" id="spList"></div>
+  <!-- temperature recorder: log every watched sensor for a set time, then chart it -->
+  <div class="sp-rec" id="spRec">
+    <div class="rec-bar">
+      <b>RECORD</b>
+      <select id="recDur" title="How long to record">
+        <option value="60">1 min</option><option value="300">5 min</option><option value="600">10 min</option>
+        <option value="900">15 min</option><option value="1200" selected>20 min</option><option value="1800">30 min</option><option value="3600">60 min</option>
+      </select>
+      <button id="recGo">● Start</button>
+      <span id="recState"></span>
+      <button id="recCsv" title="Save the recording as a CSV file" hidden>CSV</button>
+    </div>
+    <div class="rec-out" id="recOut" hidden>
+      <canvas id="recChart" height="170"></canvas>
+      <div class="rec-leg" id="recLeg"></div>
+    </div>
+  </div>
+  <details class="sp-lims">
+    <summary>Warning limits (°C) — warns when a part stays above its limit for 15 s</summary>
+    <div class="sp-lgrid" id="spLims"></div>
+  </details>
+</section>
+
+<!-- over-temperature warning -->
+<div class="heat" id="heat"><div class="ht-ic">🔥</div><div><b id="htT"></b><span id="htB"></span></div><button id="htX" title="Dismiss">✕</button></div>
+
+<div class="alarm" id="alarm">
+  <div class="al-box">
+    <div class="al-ic">⏰</div>
+    <div class="al-t" id="alT"></div>
+    <div class="al-b" id="alB"></div>
+    <div class="al-btns">
+      <span class="faint">Snooze</span>
+      <button data-snooze="5">5 min</button><button data-snooze="15">15 min</button><button data-snooze="60">1 hour</button>
+      <button class="pri" id="alDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= SMALL LAUNCH COUNTDOWN (corner) ================= -->
+<button class="lmini" id="lmini" title="Next SpaceX / NASA launch — click for launch-day view">
+  <span class="lm-ic">▲</span>
+  <span class="lm-t" id="lmT">T− —</span>
+  <span class="lm-n" id="lmN">Loading launches…</span>
+</button>
+
+<!-- ================= GEMINI (a real Gemini window per profile is docked into .gem-body by the app) ================= -->
+<aside class="gem" id="gem">
+  <div class="gem-head">
+    <span class="gem-t">✦ GEMINI</span>
+    <div class="gem-profs" id="gemProfs"></div>
+    <button class="gem-a" id="gemChrome" title="Open this profile's Gemini in Chrome">↗</button>
+    <button class="gem-a" id="gemReload" title="Reload">⟳</button>
+    <button class="gem-a" id="gemClose" title="Close (Esc)">✕</button>
+  </div>
+  <div class="gem-body" id="gemBody">
+    <div class="gem-ph"><b>✦</b><span id="gemPh">Gemini opens here in the desktop app.</span></div>
+  </div>
+  <div class="gem-foot">Each profile signs in to its own Google account once, right here. ↗ opens the same profile in Chrome instead.</div>
+</aside>
+
+<!-- ================= LAUNCH RAIL DOCK ================= -->
+<nav class="dock" id="dock"></nav>
+
+<!-- ================= LAUNCH-DAY MODE ================= -->
+<div class="ldm" id="ldm">
+  <div class="ldm-tag">LAUNCH DAY</div>
+  <div class="ldm-t" id="ldmT">T−00:00:00</div>
+  <div class="ldm-m" id="ldmM">—</div>
+  <div class="ldm-rail"><i id="ldmRail"></i></div>
+  <div class="ldm-ph" id="ldmPh"><span>PROP LOAD</span><span>ENGINE CHILL</span><span>TERMINAL COUNT</span><span>LIFTOFF</span><span>MAX-Q</span><span>ORBIT</span></div>
+  <button class="ldm-video" id="ldmWatch"><span>▶ WATCH THE WEBCAST</span><em>LIVE</em></button>
+  <button class="ldm-x" id="ldmClose">EXIT LAUNCH VIEW · ESC</button>
+</div>
+
+<!-- ================= ADD AN APP ================= -->
+<div class="modal-wrap" id="appWrap">
+  <div class="modal picker">
+    <div class="modal-h">ADD AN APP</div>
+    <input id="appQ" placeholder="Search installed apps…" autocomplete="off" style="margin-top:10px">
+    <div class="picker-list" id="appList"><div class="faint">Loading your apps…</div></div>
+    <div class="modal-foot"><span class="faint">Click to add. On the desktop, drag tiles to reorder; the first five also sit in the dock.</span><button id="appClose" class="pri">Done</button></div>
+  </div>
+</div>
+
+<!-- ================= COMMAND PALETTE ================= -->
+<div class="palette-wrap" id="palWrap">
+  <div class="palette">
+    <div class="pal-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="palIn" placeholder="Type to launch anything…" autocomplete="off"><kbd>ESC</kbd></div>
+    <div class="pal-list" id="palList"></div>
+    <div class="pal-foot"><span>↑↓ select</span><span>↵ open</span><span>apps · sites · folders · events · commands</span></div>
+  </div>
+</div>
+
+<!-- ================= THEME DRAWER ================= -->
+<aside class="drawer" id="drawer">
+  <div class="dr-head"><span>THEME</span><button id="drClose">✕</button></div>
+  <div class="dr-grid" id="drGrid"></div>
+  <div class="dr-sec">DEEP FIELD BACKGROUND</div>
+  <div class="seg" data-k="sky"><button data-v="deepfield">Deep Field</button><button data-v="milkyway">Milky Way</button><button data-v="blackhole">Black Hole</button><button data-v="andromeda">Andromeda</button></div>
+  <div class="dr-sec">MOTION</div>
+  <div class="seg" data-k="motion"><button data-v="full">Full</button><button data-v="calm">Calm</button><button data-v="still">Still</button></div>
+  <div class="dr-sec">LAYOUT</div>
+  <div class="seg" id="drLayouts"></div>
+  <div class="dr-sec">GOOGLE CALENDAR</div>
+  <div class="dr-cal" id="drCal"></div>
+  <p class="dr-note">Keys <b>1–3</b> switch themes. <b>Ctrl+Space</b> search. <b>Ctrl+G</b> Gemini. <b>Ctrl+E</b> Files. Right-click empty space for the Windows desktop menu. The ▾ on any panel collapses it to one line.</p>
+</aside>
+
+<div class="toast" id="toast"></div>
+
+<script src="globe.js"></script>
+<script src="deepfield.js"></script>
+<script src="hub.js"></script>
+</body>
+</html>
