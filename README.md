@@ -36,7 +36,7 @@ A live desktop for Windows. It sits behind your windows in place of the wallpape
 
 ## ▌Install
 
-1. Download **DesktopHub-v1.0.zip** from the [Releases page](https://github.com/Suyash-Jevaria/DesktopHub/releases).
+1. Download **DesktopHub-v1.1.zip** from the [Releases page](https://github.com/Suyash-Jevaria/DesktopHub/releases).
 2. Right-click it → **Extract All…** → pick a folder you'll keep, e.g. `Documents`. You get `DesktopHub\` with `dist`, `taskbar` and `Install.cmd`.
 3. Double-click **Install.cmd** and click **Yes** on the admin prompt. It:
    - starts DesktopHub when you sign in,
@@ -46,6 +46,14 @@ A live desktop for Windows. It sits behind your windows in place of the wallpape
 4. Optional: connect Google Calendar (below).
 
 `Install.cmd -Uninstall` removes the start-up and sensor tasks.
+
+## ▌Low memory
+
+The installer starts the hub through `start-hub.cmd`, which runs it without the graphics card: about **85–105 MB of RAM and no video memory** (about 195 MB of RAM and 150 MB of video memory before).
+
+- The space backgrounds come pre-rendered for 3440×1440 screens (`ui/assets/sky/`, sizes in `sizes.json`). On other sizes the sky is drawn once on the CPU at start, which takes longer.
+- The Earth themes still work. They show as a still picture and take a few seconds to switch.
+- To use the graphics card again, start `dist\DesktopHub.exe` directly.
 
 ## ▌Connect Google Calendar
 
@@ -67,6 +75,7 @@ Then right-click the DesktopHub tray icon → **Connect Google Calendar…**.
 | `ui/` | The hub page (HTML, CSS, JavaScript). In the zip it's `dist\ui\`. |
 | `taskbar/taskbar-sync.ps1` | Reads your taskbar pins and tray icons for the dock, and handles Start and tray clicks. |
 | `Install.cmd`, `install.ps1` | The installer. |
+| `start-hub.cmd` | Starts the hub in low-memory mode (no graphics card). |
 | `docs/` | Google setup and images. |
 
 The C# source of the Windows app (`DesktopHub.exe`) will be added later. The release zip has the ready-to-run app.

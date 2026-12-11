@@ -85,8 +85,13 @@ try {
 
     # ---------- step 3: logon tasks ----------
     $s1 = TaskSettings 4                                                   # normal priority (tasks default to "below normal")
+    # start-hub.cmd runs the hub without the graphics card (much less RAM and no video memory); hidden via conhost
+    $launcher = Join-Path $root 'start-hub.cmd'
+    $hubAction = if (Test-Path $launcher) {
+        New-ScheduledTaskAction -Execute (Join-Path $env:windir 'System32\conhost.exe') -Argument "--headless cmd.exe /d /c `"$launcher`"" -WorkingDirectory $root
+    } else { New-ScheduledTaskAction -Execute $exe -WorkingDirectory (Split-Path $exe) }
     Register-ScheduledTask -TaskName $hubTask -Force -Trigger $trigger -Settings $s1 `
-        -Action (New-ScheduledTaskAction -Execute $exe -WorkingDirectory (Split-Path $exe)) `
+        -Action $hubAction `
         -Principal (New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited) `
         -Description 'Starts DesktopHub the moment you sign in.' | Out-Null
     Say "Task added: $hubTask (starts at sign-in, no delay)"

@@ -309,15 +309,41 @@ void main(){
     } catch (e) { console.warn('sky render failed', e); lose(); return null; }
   }
 
+  // A sky pre-rendered at (about) this size (assets/sky/<scene>-<W>x<H>.jpg, sizes listed in sizes.json) is shown
+  // as a plain image: no WebGL, no canvas memory, so the hub can run without the graphics card.
+  // Any other size is drawn live as before.
+  let pic = null;                                                 // the <img> in use, or null when the canvas is
+  const el = () => pic || canvas;
+  const loadPic = src => new Promise(ok => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+  let sizes = null;
+  async function preSize(W, H) {
+    if (!sizes) sizes = await fetch('assets/sky/sizes.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []);
+    return sizes.find(s => { const [w, h] = s.split('x').map(Number); return Math.abs(w / W - 1) < .03 && Math.abs(h / H - 1) < .03; });
+  }
+
   async function paint() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
     const key = `${scene}:${W}x${H}`;
     if (key === lastKey) return;
     const myJob = ++job;
+    const size = await preSize(W, H);
+    const pre = size ? await loadPic(`assets/sky/${scene}-${size}.jpg`) : null;
+    if (myJob !== job) return;
+    if (pre) {
+      lastKey = key;
+      pre.id = 'deepfield-img'; pre.alt = '';
+      pre.style.cssText = canvas.style.cssText + ';object-fit:cover';
+      canvas.style.display = 'none'; canvas.width = canvas.height = 1;   // drop the canvas' pixels
+      (pic || canvas).after(pre); if (pic) pic.remove(); pic = pre;
+      blurCopy();
+      if (shown) { pic.style.display = 'block'; document.body.classList.add('globe-ready'); }
+      return;
+    }
     const r = await renderGL(scene, W, H, dpr, myJob);
     if (myJob !== job) return;
     lastKey = key;
+    if (pic) { pic.remove(); pic = null; }
     canvas.width = W; canvas.height = H;
     const g = canvas.getContext('2d');
     if (r) { g.drawImage(r.off, 0, 0); r.lose(); }                 // GPU context released right here
@@ -328,6 +354,7 @@ void main(){
 
   // one small pre-blurred copy for the panels to paint as their background (no live backdrop blur)
   function blurCopy() {
+    const canvas = el();
     const bc = document.createElement('canvas');
     bc.width = 480; bc.height = Math.round(480 * innerHeight / innerWidth);
     const x = bc.getContext('2d');
@@ -359,7 +386,7 @@ void main(){
       ensure(); shown = true;
       if (SCENES[id] != null) scene = id;
       if (lastKey) {                                              // show what's rendered (a new scene replaces it when ready)
-        canvas.style.display = 'block';
+        el().style.display = 'block';
         if (blurUrl) { document.documentElement.style.setProperty('--bl', `url("${blurUrl}")`); document.documentElement.classList.add('still-bg'); }
         document.body.classList.add('globe-ready');
       }
@@ -368,7 +395,7 @@ void main(){
     hide() {
       if (!shown) return;
       shown = false; job++;                                       // cancels a render in progress
-      if (canvas) canvas.style.display = 'none';
+      if (canvas) el().style.display = 'none';
       document.documentElement.classList.remove('still-bg');
       document.documentElement.style.removeProperty('--bl');
     },

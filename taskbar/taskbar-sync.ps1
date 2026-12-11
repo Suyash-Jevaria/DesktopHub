@@ -34,6 +34,10 @@ public static class TbNative {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll")] static extern bool SetProcessWorkingSetSize(IntPtr p, IntPtr min, IntPtr max);
+  // hand idle memory back to Windows (this script sleeps 99% of the time)
+  public static void Trim() { GC.Collect(); GC.WaitForPendingFinalizers(); SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1)); }
   public static void LeftClick() { mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); }
   public static void RightClick() { mouse_event(0x0008, 0, 0, 0, IntPtr.Zero); mouse_event(0x0010, 0, 0, 0, IntPtr.Zero); }
   public static void WinKey() { keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
@@ -316,7 +320,9 @@ while ($true) {
     if (((Get-Date) - $lastSync).TotalSeconds -ge 10) {
       Sync-State; $lastSync = Get-Date
       if ($Once) { break }
-      if (-not (Get-Process -Name DesktopHub)) { break }
+      # the hub itself, not the admin sensors helper (also DesktopHub.exe, but its path can't be read from here)
+      if (-not (Get-Process -Name DesktopHub -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -notlike "$env:ProgramFiles*" })) { break }
+      [TbNative]::Trim()
     }
   } catch {}
   Start-Sleep -Milliseconds 150
