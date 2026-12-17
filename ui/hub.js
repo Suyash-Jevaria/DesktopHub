@@ -171,7 +171,7 @@
     const have = new Set(D.dock.map(a => tbKey(a.name)));
     const pins = TB.pins.filter(p => !have.has(tbKey(p.name)));
     $('#dock').innerHTML =
-      '<button class="dk dk-win" data-tip="Start" id="dkStart"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 3h8.4v8.4H3zM12.6 3H21v8.4h-8.4zM3 12.6h8.4V21H3zM12.6 12.6H21V21h-8.4z"/></svg></button><span class="dk-sep"></span>' +
+      '<button class="dk dk-win" data-tip="Start" id="dkStart"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 3h8.4v8.4H3zM12.6 3H21v8.4h-8.4zM3 12.6h8.4V21H3zM12.6 12.6H21V21h-8.4z"/></svg></button><button class="dk" data-tip="Windows desktop" id="dkDesk"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="4" width="18" height="12.5" rx="1.5"/><path d="M9 20h6M12 16.5V20"/></svg></button><span class="dk-sep"></span>' +
       D.dock.map(a => btn(a)).join('') + pins.map(a => btn(a)).join('') +
       '<span class="dk-sep"></span>' + D.profiles.slice(0, 4).map(p => `<button class="dk prof" data-tip="Chrome · ${attr(p.name)}" data-kind="profile" data-profile="${attr(p.dir)}" data-name="Chrome · ${attr(p.name)}" style="background:${attr(p.color)}${p.avatar ? ` url('${attr(p.avatar)}') center/cover` : ''}">${p.avatar ? '' : attr(p.initial)}</button>`).join('') +
       '<span class="dk-sep"></span><button class="dk" data-tip="Files" id="dkFiles"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H10l2 2h7.5A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button><button class="dk dk-gem" data-tip="Gemini" id="dkGem">✦</button><button class="dk" data-tip="Search" id="dkSearch">⌕</button>' +
@@ -428,6 +428,7 @@
     }
     if (t.closest('#appAdd')) { e.stopPropagation(); openPicker(); return; }
     if (t.closest('#dkStart')) { e.stopPropagation(); tbCmd('start'); return; }
+    if (t.closest('#dkDesk')) { e.stopPropagation(); tbCmd('desktop'); return; }
     if (t.closest('[data-tray]')) { e.stopPropagation(); tbCmd('tray-click', { name: t.closest('[data-tray]').dataset.tray }); return; }
     if (t.closest('#dkFiles')) { e.stopPropagation(); openFiles(!$('#filesPage').classList.contains('on')); return; }
     if (t.closest('#dkSearch')) { e.stopPropagation(); openPal(true); return; }
@@ -981,6 +982,7 @@
     ...ORDER.map(id => ({ ic: '◐', t: `Theme: ${THEMES[id].name}`, k: 'Command', run: () => setTheme(id) })),
     ...Object.keys(SKIES).map(id => ({ ic: '✧', t: `Background: ${SKIES[id]}`, k: 'Command', run: () => setSky(id) })),
     ...LAYOUTS.map(n => ({ ic: '▦', t: `Layout: ${n}`, k: 'Command', run: () => { store.layout = n; save(); applyLayout(); } })),
+    { ic: '▭', t: 'Windows desktop', k: 'Command', run: () => tbCmd('desktop') },
     { ic: '▲', t: 'Launch-day view', k: 'Command', run: () => ldm(true) },
     { ic: '✎', t: 'Edit layout', k: 'Command', run: () => setEditing(true) },
     { ic: '+', t: 'Add calendar event', k: 'Command', run: () => $('#calAdd').click() },

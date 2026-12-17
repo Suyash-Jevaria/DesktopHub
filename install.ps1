@@ -85,10 +85,10 @@ try {
 
     # ---------- step 3: logon tasks ----------
     $s1 = TaskSettings 4                                                   # normal priority (tasks default to "below normal")
-    # start-hub.cmd runs the hub without the graphics card (much less RAM and no video memory); hidden via conhost
-    $launcher = Join-Path $root 'start-hub.cmd'
+    # DesktopHubStart.exe runs the hub without the graphics card (much less RAM and no video memory), with no window
+    $launcher = Join-Path $root 'DesktopHubStart.exe'
     $hubAction = if (Test-Path $launcher) {
-        New-ScheduledTaskAction -Execute (Join-Path $env:windir 'System32\conhost.exe') -Argument "--headless cmd.exe /d /c `"$launcher`"" -WorkingDirectory $root
+        New-ScheduledTaskAction -Execute $launcher -WorkingDirectory $root
     } else { New-ScheduledTaskAction -Execute $exe -WorkingDirectory (Split-Path $exe) }
     Register-ScheduledTask -TaskName $hubTask -Force -Trigger $trigger -Settings $s1 `
         -Action $hubAction `
@@ -116,8 +116,8 @@ try {
     $tbDir = Join-Path $root 'taskbar'
     if (Test-Path (Join-Path $tbDir 'taskbar-sync.ps1')) {
         $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $tbDir 'Taskbar sync.lnk'))
-        $lnk.TargetPath = Join-Path $env:windir 'System32\conhost.exe'
-        $lnk.Arguments = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tbDir 'taskbar-sync.ps1') + '"'
+        $lnk.TargetPath = Join-Path $root 'DesktopHubStart.exe'
+        $lnk.Arguments = '--taskbar'
         $lnk.WorkingDirectory = $tbDir
         $lnk.WindowStyle = 7
         $lnk.Save()

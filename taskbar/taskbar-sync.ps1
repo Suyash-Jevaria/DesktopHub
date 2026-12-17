@@ -6,6 +6,7 @@
 #      start       press the Windows key (opens Start)
 #      tray-click  left-click the real tray icon (Windows' own behaviour)
 #      tray-menu   right-click the real tray icon, then move the app's menu up next to the dock icon
+#      desktop     hide the hub and show the normal Windows desktop, with a floating button to come back
 # Started with no window by "Taskbar sync.lnk" when the hub page opens. One copy at a time; exits when DesktopHub closes.
 # Run with -Once to write taskbar.json a single time (for testing).
 param([switch]$Once)
@@ -51,6 +52,136 @@ public static class TbNative {
 '@
 [TbNative]::SetProcessDPIAware() | Out-Null   # work in real screen pixels (UI Automation reports those)
 
+# "Desktop" button: hides the hub's window so the normal Windows desktop shows, with a small floating "Hub" button to
+# come back. The button has its own thread, so it answers at once even while this script is busy.
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+public static class HubSwitch {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  static Pill pill;
+
+  static string Class(IntPtr h) { var c = new StringBuilder(200); GetClassName(h, c, 200); return c.ToString(); }
+  // the hub's own window(s): title "DesktopHub", WinForms class, owned by DesktopHub.exe (not a folder of that name)
+  static List<IntPtr> Hubs() {
+    var pids = new HashSet<uint>();
+    foreach (var p in Process.GetProcessesByName("DesktopHub")) { pids.Add((uint)p.Id); p.Dispose(); }
+    var list = new List<IntPtr>();
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (!pids.Contains(pid)) return true;
+      var t = new StringBuilder(200); GetWindowText(h, t, 200);
+      if (t.ToString() == "DesktopHub" && Class(h).StartsWith("WindowsForms10.")) list.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return list;
+  }
+  public static bool IsHidden() { var w = Hubs(); return w.Count > 0 && !w.Exists(h => IsWindowVisible(h)); }
+  public static void ShowHub() { foreach (var h in Hubs()) ShowWindow(h, 8); }     // 8 = show without taking focus
+  // the "back" button first, then hide: the hub is never hidden without a way back
+  public static void ToDesktop() {
+    if (pill != null || Hubs().Count == 0) return;
+    var ready = new ManualResetEvent(false);
+    var t = new Thread(() => {
+      try { pill = new Pill(); pill.Shown += (s, e) => ready.Set(); Application.Run(pill); }
+      catch { }
+      finally { pill = null; ShowHub(); ready.Set(); }
+    });
+    t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start();
+    ready.WaitOne(4000);
+    if (pill == null) return;
+    foreach (var h in Hubs()) ShowWindow(h, 0);
+    // Windows can leave the hidden hub as the active window: give the keyboard to the desktop instead
+    if (!IsWindowVisible(GetForegroundWindow())) SetForegroundWindow(FindWindow("Progman", null));
+  }
+  static void Back() {
+    PostMessage(FindWindow("Shell_TrayWnd", null), 0x0111, (IntPtr)419, IntPtr.Zero);   // minimize all windows
+  }
+  // a game or video filling the screen (not a maximized window, and not the hub itself, which can stay "active" while hidden)
+  static bool FullScreenApp() {
+    IntPtr f = GetForegroundWindow(); if (f == IntPtr.Zero || !IsWindowVisible(f) || IsZoomed(f)) return false;
+    string c = Class(f); if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd") return false;
+    RECT r; GetWindowRect(f, out r); var b = Screen.PrimaryScreen.Bounds;
+    return r.L <= b.Left && r.T <= b.Top && r.R >= b.Right && r.B >= b.Bottom && (GetWindowLong(f, -16) & 0x00C00000) != 0x00C00000;
+  }
+
+  class Pill : Form {
+    static Point saved = Point.Empty;                  // where you dragged it to
+    Point down, start; bool moved, hot; int seen;
+    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+    public Pill() {
+      Text = "Back to the hub"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
+      StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None; DoubleBuffered = true;
+      float k; using (var g = Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96f;
+      Size = new Size((int)(92 * k), (int)(36 * k)); BackColor = Color.FromArgb(10, 12, 18); Opacity = .9; Cursor = Cursors.Hand;
+      Font = new Font("Segoe UI Semibold", 10f);
+      using (var p = Round(new Rectangle(0, 0, Width, Height), (int)(10 * k))) Region = new Region(p);
+      var b = Screen.PrimaryScreen.Bounds;
+      Location = saved != Point.Empty && b.Contains(saved) ? saved : new Point(b.Right - Width - (int)(16 * k), b.Bottom - Height - (int)(64 * k));
+      new ToolTip().SetToolTip(this, "Back to DesktopHub (drag to move)");
+      timer.Interval = 700; timer.Tick += (s, e) => Check(); timer.Start();
+    }
+    protected override bool ShowWithoutActivation { get { return true; } }
+    protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x08000000 | 0x80; return c; } }   // no focus, not in Alt+Tab
+    static GraphicsPath Round(Rectangle r, int d) {
+      var p = new GraphicsPath(); d *= 2;
+      p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+      p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); p.CloseFigure(); return p;
+    }
+    void Check() {
+      // the hub was closed, restarted or shown some other way: this button has nothing left to do
+      if (!IsHidden()) { if (++seen >= 3) Close(); return; }
+      seen = 0;
+      bool want = !FullScreenApp(); if (Visible != want) Visible = want;
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+      var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+      g.Clear(hot ? Color.FromArgb(38, 34, 24) : BackColor);
+      var gold = Color.FromArgb(255, 209, 122);
+      using (var p = Round(new Rectangle(0, 0, Width - 1, Height - 1), Height * 10 / 36)) using (var pen = new Pen(Color.FromArgb(150, gold))) g.DrawPath(pen, p);
+      TextRenderer.DrawText(g, "\u2190  Hub", Font, ClientRectangle, gold, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+    protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); }
+    protected override void OnMouseDown(MouseEventArgs e) { down = Cursor.Position; start = Location; moved = false; }
+    protected override void OnMouseMove(MouseEventArgs e) {
+      if (e.Button != MouseButtons.Left) return;
+      var d = new Size(Cursor.Position.X - down.X, Cursor.Position.Y - down.Y);
+      if (Math.Abs(d.Width) + Math.Abs(d.Height) > 5) moved = true;
+      if (moved) Location = start + d;
+    }
+    protected override void OnMouseUp(MouseEventArgs e) {
+      if (e.Button != MouseButtons.Left) return;
+      if (moved) { saved = Location; return; }
+      Back(); Close();                                  // closing shows the hub (see ToDesktop)
+    }
+    protected override void OnFormClosed(FormClosedEventArgs e) { timer.Dispose(); base.OnFormClosed(e); }
+  }
+}
+'@
+if (-not $Once -and [HubSwitch]::IsHidden()) { [HubSwitch]::ShowHub() }   # an earlier copy stopped while the hub was hidden
+
 $root = Split-Path -Parent $PSScriptRoot
 $ui = Join-Path $root 'dist\ui'
 $prefsFile = Join-Path $root 'data\prefs.json'
@@ -65,8 +196,8 @@ $Scope = [System.Windows.Automation.TreeScope]
 
 # keep the launcher shortcut pointing at this folder (the hub opens it; .vbs files have no default app on this PC)
 $lnk = $shell.CreateShortcut((Join-Path $PSScriptRoot 'Taskbar sync.lnk'))
-$lnk.TargetPath = Join-Path $env:windir 'System32\conhost.exe'
-$lnk.Arguments = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'taskbar-sync.ps1') + '"'
+$lnk.TargetPath = Join-Path $root 'DesktopHubStart.exe'
+$lnk.Arguments = '--taskbar'
 $lnk.WorkingDirectory = $PSScriptRoot
 $lnk.WindowStyle = 7
 $lnk.Save()
@@ -260,6 +391,7 @@ function Find-TrayButton([string]$name) {
 
 function Invoke-TrayCommand($cmd) {
   if ($cmd.action -eq 'start') { [TbNative]::WinKey(); return }
+  if ($cmd.action -eq 'desktop') { [HubSwitch]::ToDesktop(); return }
   $b = Find-TrayButton $cmd.name
   if (-not $b) { return }
   if ($cmd.action -eq 'tray-click') {
