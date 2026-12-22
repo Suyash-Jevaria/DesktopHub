@@ -6,11 +6,12 @@
     <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb84d" stop-opacity=".28"/><stop offset=".6" stop-color="#0b0e14" stop-opacity="0"/></linearGradient>
     <linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd38d" stop-opacity=".28"/><stop offset=".6" stop-color="#0b0e14" stop-opacity="0"/></linearGradient>
     <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6b8b" stop-opacity=".28"/><stop offset=".6" stop-color="#0b0e14" stop-opacity="0"/></linearGradient>
+    <linearGradient id="g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b48cff" stop-opacity=".28"/><stop offset=".6" stop-color="#0b0e14" stop-opacity="0"/></linearGradient>
     <style>
       .t { font: 300 64px 'Segoe UI', system-ui, -apple-system, sans-serif; fill: #eef2f8; letter-spacing: 2px; }
       .s { font: 400 24px 'Segoe UI', system-ui, -apple-system, sans-serif; fill: #9aa4b2; }
-      .k { font: 700 13px Consolas, 'Cascadia Mono', monospace; letter-spacing: 3px; }
-      .v { font: 300 38px 'Segoe UI', system-ui, sans-serif; fill: #eef2f8; }
+      .k { font: 700 13px Consolas, 'Cascadia Mono', monospace; letter-spacing: 2px; }
+      .v { font: 300 30px 'Segoe UI', system-ui, sans-serif; fill: #eef2f8; }
       .l { font: 600 12px 'Segoe UI', system-ui, sans-serif; fill: #7d8794; }
     </style>
   </defs>
@@ -33,19 +34,23 @@
   <text x="163" y="148" class="s">Your whole desktop on one live screen, for Windows.</text>
   <!-- tiles -->
   <g transform="translate(40,182)">
-    <rect width="285" height="110" rx="16" fill="#0b0e14" stroke="#262c35"/><rect width="285" height="110" rx="16" fill="url(#g1)"/><rect x="10" width="265" height="4" rx="2" fill="#4da3ff"/>
-    <text x="20" y="32" class="k" style="fill:#4da3ff">CALENDAR</text><text x="20" y="76" class="v">This week</text><text x="20" y="98" class="l">Google Calendar, next up, countdown</text>
+    <rect width="228" height="110" rx="16" fill="#0b0e14" stroke="#262c35"/><rect width="228" height="110" rx="16" fill="url(#g1)"/><rect x="10" width="208" height="4" rx="2" fill="#4da3ff"/>
+    <text x="20" y="32" class="k" style="fill:#4da3ff">CALENDAR</text><text x="20" y="72" class="v">This week</text><text x="20" y="96" class="l">Google Calendar, countdown</text>
   </g>
-  <g transform="translate(345,182)">
-    <rect width="285" height="110" rx="16" fill="#0b0e14" stroke="#262c35"/><rect width="285" height="110" rx="16" fill="url(#g2)"/><rect x="10" width="265" height="4" rx="2" fill="#ffb84d"/>
-    <text x="20" y="32" class="k" style="fill:#ffb84d">DOCK</text><text x="20" y="76" class="v">Taskbar</text><text x="20" y="98" class="l">pinned apps, tray icons, Start</text>
+  <g transform="translate(283,182)">
+    <rect width="228" height="110" rx="16" fill="#0b0e14" stroke="#262c35"/><rect width="228" height="110" rx="16" fill="url(#g2)"/><rect x="10" width="208" height="4" rx="2" fill="#ffb84d"/>
+    <text x="20" y="32" class="k" style="fill:#ffb84d">DOCK</text><text x="20" y="72" class="v">Taskbar</text><text x="20" y="96" class="l">apps, tray icons, Start</text>
   </g>
-  <g transform="translate(650,182)">
-    <rect width="285" height="110" rx="16" fill="#0b0e14" stroke="#262c35"/><rect width="285" height="110" rx="16" fill="url(#g3)"/><rect x="10" width="265" height="4" rx="2" fill="#5fd38d"/>
-    <text x="20" y="32" class="k" style="fill:#5fd38d">TODAY</text><text x="20" y="76" class="v">Weather · Dining</text><text x="20" y="98" class="l">forecast and today's dining hall menus</text>
+  <g transform="translate(526,182)">
+    <rect width="228" height="110" rx="16" fill="#0b0e14" stroke="#262c35"/><rect width="228" height="110" rx="16" fill="url(#g3)"/><rect x="10" width="208" height="4" rx="2" fill="#5fd38d"/>
+    <text x="20" y="32" class="k" style="fill:#5fd38d">UC BERKELEY</text><text x="20" y="72" class="v">Dining menus</text><text x="20" y="96" class="l">every hall, plus weather</text>
   </g>
-  <g transform="translate(955,182)">
-    <rect width="285" height="110" rx="16" fill="#0b0e14" stroke="#262c35"/><rect width="285" height="110" rx="16" fill="url(#g4)"/><rect x="10" width="265" height="4" rx="2" fill="#ff6b8b"/>
-    <text x="20" y="32" class="k" style="fill:#ff6b8b">SENSORS</text><text x="20" y="76" class="v">Temps</text><text x="20" y="98" class="l">CPU, GPUs, drives, with warnings</text>
+  <g transform="translate(769,182)">
+    <rect width="228" height="110" rx="16" fill="#0b0e14" stroke="#262c35"/><rect width="228" height="110" rx="16" fill="url(#g5)"/><rect x="10" width="208" height="4" rx="2" fill="#b48cff"/>
+    <text x="20" y="32" class="k" style="fill:#b48cff">MONITORS</text><text x="20" y="72" class="v">Your choice</text><text x="20" y="96" class="l">wide and vertical screens</text>
+  </g>
+  <g transform="translate(1012,182)">
+    <rect width="228" height="110" rx="16" fill="#0b0e14" stroke="#262c35"/><rect width="228" height="110" rx="16" fill="url(#g4)"/><rect x="10" width="208" height="4" rx="2" fill="#ff6b8b"/>
+    <text x="20" y="32" class="k" style="fill:#ff6b8b">SENSORS</text><text x="20" y="72" class="v">Temps</text><text x="20" y="96" class="l">CPU, GPUs, drives, warnings</text>
   </g>
 </svg>

@@ -44,7 +44,13 @@ A live desktop for Windows. It sits behind your windows in place of the wallpape
 | **Search** | **Ctrl+Space** finds apps, sites, folders and events. **Ctrl+E** opens Files, **Ctrl+G** Gemini. |
 | **Looks** | Themes (Deep Field, Orbital Glass, Engine Fire …), a 3D Earth, and saved layouts (Main, School, Gaming). |
 
-### On a vertical monitor
+### More than one monitor
+
+Pick a monitor in the settings drawer, then click what it should show:
+
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/DesktopHub/main/docs/img/monitors.png" alt="Choosing what each monitor shows" width="360">
+
+A vertical monitor gets its own tall layout:
 
 <img src="https://raw.githubusercontent.com/Suyash-Jevaria/DesktopHub/main/docs/img/vertical.png" alt="DesktopHub on a vertical monitor (sample data)" width="420">
 
