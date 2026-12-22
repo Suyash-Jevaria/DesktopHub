@@ -855,20 +855,97 @@
   const parseArea = el => { const mm = el.style.gridArea.match(/(\d+)\s*\/\s*(\d+)\s*\/\s*span\s*(\d+)\s*\/\s*span\s*(\d+)/); return mm ? mm.slice(1).map(Number) : [1, 1, 2, 3]; };
   const setArea = (el, [r, c, rs, cs]) => { el.style.gridArea = `${r} / ${c} / span ${rs} / span ${cs}`; };
   const DEFAULT = Object.fromEntries(panels.map(p => [W(p), parseArea(p)]));
+
+  /* ---- monitors: the app opens one hub window per monitor, and each window shows its own choice of panels ----
+     store.screens[id] = { hide: [panels], dock: bool, collapsed: [panels] }; id = 'main' or the monitor's size. */
+  const PANEL_NAMES = { next: 'Next up', weather: 'Weather', calendar: 'This week', dining: 'Dining', chrome: 'Chrome', apps: 'Apps', notes: 'Notes' };
+  const isMain = () => params.has('screen') ? params.get('screen') === 'main' : Math.abs(screen.availLeft || 0) < 300 && Math.abs(screen.availTop || 0) < 300;
+  const screenId = () => isMain() ? 'main' : `${screen.width}x${screen.height}`;
+  const screenCfg = id => {
+    const c = (store.screens || {})[id] || {};
+    return { hide: c.hide || (id === 'main' ? [] : ['dining', 'chrome', 'apps']), dock: c.dock !== false,
+      collapsed: c.collapsed || (id === 'main' ? store.collapsed || [] : []) };
+  };
+  const setScreenCfg = (id, change) => { store.screens = { ...store.screens, [id]: { ...screenCfg(id), ...change } }; save(); };
+  const tall = () => innerHeight > innerWidth * 1.1;
+  const rows = () => tall() ? 22 : 11;
+  // share `total` grid lines between items by weight; the last one takes the rounding
+  function share(weights, total) {
+    const sum = weights.reduce((a, b) => a + b, 0); let used = 0;
+    return weights.map((w, i) => { const n = i === weights.length - 1 ? total - used : Math.max(1, Math.round(w / sum * total)); used += n; return n; });
+  }
+  // the standard arrangement for whichever panels are on: stacked rows on a tall monitor, columns on a wide one
+  function arrange(on) {
+    if (!tall() && on.length === panels.length) return DEFAULT;
+    const out = {}, has = k => on.includes(k);
+    if (tall()) {
+      const rs = [[['next', 'weather'], 5], [['calendar'], 8], [['dining'], 5], [['chrome', 'apps'], 4], [['notes'], 4]].map(([k, w]) => [k.filter(has), w]).filter(r => r[0].length);
+      let r = 1;
+      share(rs.map(x => x[1]), 22).forEach((h, i) => { const ks = rs[i][0], w = 12 / ks.length; ks.forEach((k, j) => { out[k] = [r, 1 + j * w, h, w]; }); r += h; });
+    } else {
+      const cols = [[['next', 'weather'], 3], [['calendar', 'dining'], 6], [['chrome', 'apps', 'notes'], 3]].map(([k, w]) => [k.filter(has), w]).filter(c => c[0].length);
+      let c = 1;
+      share(cols.map(x => x[1]), 12).forEach((w, i) => { const ks = cols[i][0]; let r = 1; share(ks.map(k => DEFAULT[k][2]), 11).forEach((h, j) => { out[ks[j]] = [r, c, h, w]; r += h; }); c += w; });
+    }
+    return out;
+  }
   const LAYOUTS = ['Main', 'School', 'Gaming'];
-  const screenKey = () => `${Math.round(innerWidth / 10) * 10}x${Math.round(innerHeight / 10) * 10}`;
+  // a hand-made arrangement is remembered per monitor size and per set of panels, so switching a panel off and on keeps it
+  const screenKey = () => {
+    const size = `${Math.round(innerWidth / 10) * 10}x${Math.round(innerHeight / 10) * 10}`, hide = screenCfg(screenId()).hide;
+    return (tall() ? 'tall ' : '') + size + (hide.length ? ' -' + [...hide].sort().join('-') : '');
+  };
   function applyLayout() {
     if (!LAYOUTS.includes(store.layout)) store.layout = 'Main';
     const saved = ((store.layouts || {})[store.layout] || {})[screenKey()] || {};
-    panels.forEach(p => setArea(p, saved[W(p)] || DEFAULT[W(p)]));
-    panels.forEach(p => p.classList.toggle('collapsed', (store.collapsed || []).includes(W(p))));
+    const cfg = screenCfg(screenId()), std = arrange(panels.map(W).filter(k => !cfg.hide.includes(k)));
+    root.classList.toggle('tall', tall());
+    root.classList.toggle('no-dock', !cfg.dock);
+    root.style.setProperty('--rows', rows());
+    panels.forEach(p => {
+      const k = W(p), off = cfg.hide.includes(k);
+      p.classList.toggle('off', off); p.classList.toggle('collapsed', cfg.collapsed.includes(k));
+      if (!off) setArea(p, saved[k] || std[k]);
+    });
+    renderMonitors();
     $$('[data-layout]').forEach(b => b.classList.toggle('on', b.dataset.layout === store.layout));
   }
   function saveLayout() {
     store.layouts = store.layouts || {};
     const L = store.layouts[store.layout] = store.layouts[store.layout] || {};
-    L[screenKey()] = Object.fromEntries(panels.map(p => [W(p), parseArea(p)])); save();
+    L[screenKey()] = Object.fromEntries(panels.filter(p => !p.classList.contains('off')).map(p => [W(p), parseArea(p)])); save();
   }
+  /* the Monitors section of the settings drawer. Every hub window reports its monitor every few seconds in localStorage
+     (shared by the windows), so each one can list them all and change any of them. */
+  let monSel = null, monSig = '';
+  const beat = () => { const id = screenId(); localStorage.setItem('dh.screen.' + id, JSON.stringify({ id, w: screen.width, h: screen.height, ts: Date.now() })); };
+  function monitors() {
+    const list = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i); if (!k.startsWith('dh.screen.')) continue;
+      try { const m = JSON.parse(localStorage.getItem(k)); if (Date.now() - m.ts < 20e3) list.push(m); } catch { }
+    }
+    return list.sort((a, b) => (b.id === 'main') - (a.id === 'main') || a.id.localeCompare(b.id));
+  }
+  function renderMonitors() {
+    const list = monitors(), here = screenId();
+    if (!list.some(m => m.id === monSel)) monSel = here;
+    const c = screenCfg(monSel), sig = JSON.stringify([list.map(m => [m.id, m.w, m.h]), monSel, here, c]);
+    if (sig === monSig) return; monSig = sig;
+    $('#monTabs').innerHTML = list.map(m => `<button data-mon="${attr(m.id)}" class="${m.id === monSel ? 'on' : ''}">${m.id === 'main' ? 'Main' : m.h > m.w ? 'Vertical' : 'Second'}<small>${m.w}×${m.h}${m.id === here ? ' · this one' : ''}</small></button>`).join('');
+    $('#monShow').innerHTML = Object.entries(PANEL_NAMES).map(([k, n]) => `<button data-mp="${k}" class="${c.hide.includes(k) ? '' : 'on'}">${n}</button>`).join('')
+      + `<button data-mp="dock" class="${c.dock ? 'on' : ''}">Dock</button>`;
+  }
+  $('#monTabs').onclick = e => { const b = e.target.closest('[data-mon]'); if (b) { monSel = b.dataset.mon; renderMonitors(); } };
+  $('#monShow').onclick = e => {
+    const b = e.target.closest('[data-mp]'); if (!b) return;
+    const k = b.dataset.mp, c = screenCfg(monSel);
+    setScreenCfg(monSel, k === 'dock' ? { dock: !c.dock } : { hide: c.hide.includes(k) ? c.hide.filter(x => x !== k) : [...c.hide, k] });
+    applyLayout(); buildWeek();
+  };
+  beat(); setInterval(() => { beat(); if ($('#drawer').classList.contains('open')) renderMonitors(); }, 5e3);
+  // the dock wraps on a narrow monitor: leave it as much room as it really takes
+  new ResizeObserver(() => root.style.setProperty('--dock-h', $('#dock').offsetHeight + 'px')).observe($('#dock'));
   const layoutButtons = () => LAYOUTS.map(n => `<button data-layout="${n}">${n}</button>`).join('');
   $('#drLayouts').innerHTML = layoutButtons(); $('#ebLayouts').innerHTML = layoutButtons();
   const editing = () => document.body.classList.contains('editing');
@@ -881,7 +958,7 @@
   function gridMetrics() {
     const r = desk.getBoundingClientRect(), cs = getComputedStyle(desk);
     const gx = parseFloat(cs.columnGap) || 10, gy = parseFloat(cs.rowGap) || 10;
-    return { r, cw: (r.width + gx) / 12, ch: (r.height + gy) / 11 };
+    return { r, cw: (r.width + gx) / 12, ch: (r.height + gy) / rows() };
   }
   panels.forEach(p => p.addEventListener('pointerdown', e => {
     if (!editing() || e.button !== 0) return;
@@ -894,13 +971,13 @@
       const dx = ev.clientX - sx, dy = ev.clientY - sy;
       if (resize) {
         const cs = Math.max(2, Math.min(13 - c0, Math.round((pr.width + dx) / G.cw)));
-        const rs = Math.max(1, Math.min(12 - r0, Math.round((pr.height + dy) / G.ch)));
+        const rs = Math.max(1, Math.min(rows() + 1 - r0, Math.round((pr.height + dy) / G.ch)));
         p.style.width = pr.width + dx + 'px'; p.style.height = pr.height + dy + 'px';
         target = [r0, c0, rs, cs];
       } else {
         p.style.transform = `translate(${dx}px, ${dy}px)`;
         const c = Math.max(1, Math.min(13 - cs0, Math.round((pr.left + dx - G.r.left) / G.cw) + 1));
-        const r = Math.max(1, Math.min(12 - rs0, Math.round((pr.top + dy - G.r.top) / G.ch) + 1));
+        const r = Math.max(1, Math.min(rows() + 1 - rs0, Math.round((pr.top + dy - G.r.top) / G.ch) + 1));
         target = [r, c, rs0, cs0];
       }
       setArea(ghost, target);
@@ -915,7 +992,7 @@
   $$('.p-col').forEach(b => b.onclick = e => {
     e.stopPropagation();
     const p = b.closest('.panel'); p.classList.toggle('collapsed');
-    store.collapsed = panels.filter(x => x.classList.contains('collapsed')).map(W); save();
+    setScreenCfg(screenId(), { collapsed: panels.filter(x => x.classList.contains('collapsed')).map(W) });
   });
 
   /* ================= GEMINI PANEL =================
@@ -983,6 +1060,7 @@
     ...Object.keys(SKIES).map(id => ({ ic: '✧', t: `Background: ${SKIES[id]}`, k: 'Command', run: () => setSky(id) })),
     ...LAYOUTS.map(n => ({ ic: '▦', t: `Layout: ${n}`, k: 'Command', run: () => { store.layout = n; save(); applyLayout(); } })),
     { ic: '▭', t: 'Windows desktop', k: 'Command', run: () => tbCmd('desktop') },
+    { ic: '▯', t: 'Monitors: choose what each one shows', k: 'Command', run: () => { monSel = screenId(); renderMonitors(); $('#drawer').classList.add('open'); } },
     { ic: '▲', t: 'Launch-day view', k: 'Command', run: () => ldm(true) },
     { ic: '✎', t: 'Edit layout', k: 'Command', run: () => setEditing(true) },
     { ic: '+', t: 'Add calendar event', k: 'Command', run: () => $('#calAdd').click() },
@@ -1032,7 +1110,7 @@
   });
 
   /* ================= DRAWER / MOTION ================= */
-  $('#themeBtn').onclick = () => $('#drawer').classList.toggle('open');
+  $('#themeBtn').onclick = () => { renderMonitors(); $('#drawer').classList.toggle('open'); };
   $('#drClose').onclick = () => $('#drawer').classList.remove('open');
   function setMotion(mo) {
     if (!['full', 'calm', 'still'].includes(mo)) mo = 'full';
@@ -1090,9 +1168,29 @@
   const REC_COLORS = ['#7fe3ff', '#ffb35c', '#b48cff', '#7dffb2', '#ff6f91', '#f4e36b', '#6fa8ff', '#ff8a5c'];
   let REC = null;   // { t0, dur, end, done, series: [{ key, name, color, pts: [[sec, °C]] }], rows: [csv rows] }
   const recName = (d, w) => w.label.toLowerCase() === d.tag.toLowerCase() ? d.tag : `${d.tag} ${w.label}`;
+  /* Names for sensors the sensor library only numbers. This board isn't in its list; the names come from its close
+     relatives AX370-Gaming 5 / K7 (same sensor chip). Numbers that start over belong to the board's second sensor chip. */
+  const BOARD_NAMES = [{ board: /AX370-Gaming K5/i, names: { 1: 'Case', 2: 'Chipset', 3: 'CPU socket', 4: 'PCIe slot', 5: 'VRM (likely)' } }];
+  function nameSensors(d) {
+    const temps = d.temps || [];
+    if (d.kind === 'cpu') temps.forEach(t => { if (/^Core \(Tctl\)$/.test(t.n)) t.n = 'Fan-control value (Tctl, not the real temperature)'; });
+    if (d.kind === 'storage') d.temps = temps.filter(t => !/^(Warning|Critical) Temperature$/.test(t.n));   // the drive's limits, not readings
+    const known = d.kind === 'board' && BOARD_NAMES.find(b => b.board.test(d.name || ''));
+    if (!known) return;
+    let last = 0, chip = 1;
+    temps.forEach(t => {
+      const m = /^Temperature #(\d+)$/.exec(t.n); if (!m) return;
+      const n = +m[1]; if (n <= last) chip++; last = n;
+      t.n = chip === 1 ? known.names[n] || `Unknown #${n}` : `Unknown ${String.fromCharCode(63 + chip)}${n}`;
+    });
+    (d.watched || []).forEach(w => {                       // the headline is the hottest board sensor: say which one it is
+      const same = temps.filter(t => Math.abs(t.v - w.v) < .05), t = same.find(x => x.n === known.names[5]) || same[0];
+      if (t) w.label = t.n;
+    });
+  }
   // every sensor update comes through here (hides unreliable GPU hot spot / memory readings, records, redraws)
   function ingestSys(m) {
-    (m.devices || []).forEach(d => { if (d.watched) d.watched = d.watched.filter(w => w.key !== 'gpuHotspot' && w.key !== 'gpuMemory'); });
+    (m.devices || []).forEach(d => { if (d.watched) d.watched = d.watched.filter(w => w.key !== 'gpuHotspot' && w.key !== 'gpuMemory'); nameSensors(d); });
     SYS = m;
     if (REC && !REC.done) {
       const now = Date.now(), t = (now - REC.t0) / 1000, row = [new Date(now).toLocaleTimeString(), t.toFixed(0)];
@@ -1193,10 +1291,24 @@
     Object.keys(p || {}).forEach(k => { store[k] = p[k]; });
     migrate();
     localStorage.setItem('dh.hub', JSON.stringify(store));
+    showPrefs(wxBefore, unitsBefore);
+  }
+  function showPrefs(wxBefore, unitsBefore) {
     setTheme(store.theme); setMotion(store.motion || 'full'); applyLayout();
     renderLaunchers(); renderFolders(); buildWeek(); renderNotes(document.activeElement === $('#noteText')); renderDining();
     if (JSON.stringify(store.wx) !== wxBefore || store.units !== unitsBefore || !$('#wxDays').innerHTML) loadWeather();   // only refetch when it changed
   }
+  // The hub window on another monitor saved something: take it over, so the windows stay in step and never overwrite
+  // each other's settings. (Nothing is written back here, or the windows would answer each other forever.)
+  addEventListener('storage', e => {
+    if (e.key !== 'dh.hub' || !e.newValue) return;
+    const look = () => JSON.stringify({ ...store, tbCmd: 0, fpPath: 0, hubDir: 0 });
+    const before = look(), wxBefore = JSON.stringify(store.wx), unitsBefore = store.units;
+    let p; try { p = JSON.parse(e.newValue); } catch { return; }
+    Object.keys(store).forEach(k => { if (!(k in p)) delete store[k]; });
+    Object.assign(store, p);
+    if (look() !== before) showPrefs(wxBefore, unitsBefore);
+  });
   if (host) host.addEventListener('message', e => {
     const m = e.data;
     switch (m.type) {
